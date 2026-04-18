@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>异步日志存储系统</title>
+    <style>
+        :root {
+            /* 更清透的背景色 */
+            --bg-1: #e0eaff;
+            --bg-2: #f4f8ff;
+            /* 高级毛玻璃面板 */
+            --panel: rgba(255, 255, 255, 0.65);
+            --panel-strong: rgba(255, 255, 255, 0.9);
+            --text-1: #0f172a;
+            --text-2: #64748b;
+            /* 品牌主色调 */
+            --primary: #4f46e5;
+            --primary-hover: #4338ca;
+            --primary-gradient: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+            /* 状态色 */
+            --success: #059669;
+            --success-soft: #d1fae5;
+            --danger: #e11d48;
+            --danger-soft: #ffe4e6;
+            --info: #0284c7;
+            --info-soft: #e0f2fe;
+            /* 边框与阴影 */
+            --border: rgba(255, 255, 255, 0.6);
+            --border-solid: #e2e8f0;
+            --shadow-sm: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+            --shadow-lg: 0 20px 40px -5px rgba(15, 23, 42, 0.08);
+            --shadow-glow: 0 0 20px rgba(99, 102, 241, 0.3);
+            /* 圆角 */
+            --radius-xl: 24px;
+            --radius-lg: 16px;
+            --radius-md: 12px;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+
+        body {
+            color: var(--text-1);
+            background: 
+                radial-gradient(circle at 15% 10%, rgba(99, 102, 241, 0.15) 0%, transparent 40%),
+                radial-gradient(circle at 85% 30%, rgba(56, 189, 248, 0.15) 0%, transparent 40%),
+                radial-gradient(circle at 50% 80%, rgba(168, 85, 247, 0.1) 0%, transparent 40%),
+                linear-gradient(135deg, var(--bg-1), var(--bg-2));
+            background-attachment: fixed;
+            min-height: 100vh;
+            padding: 40px 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1100px;
+            animation: slideUpFade 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* --- 动画定义 --- */
+        @keyframes slideUpFade {
+            0% { opacity: 0; transform: translateY(30px); }
+            100% { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0) scale(1); }
+            50% { transform: translateY(-15px) scale(1.05); }
+        }
+
+        /* --- Hero 区域 --- */
+        .hero {
+            position: relative;
+            overflow: hidden;
+            background: var(--primary-gradient);
+            color: #fff;
+            border-radius: var(--radius-xl);
+            padding: 40px;
+            box-shadow: var(--shadow-lg), var(--shadow-glow);
+            margin-bottom: 32px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .hero::before,
+        .hero::after {
+            content: "";
+            position: absolute;
+            border-radius: 50%;
+            background: linear-gradient(135deg, rgba(255,255,255,0.3) 0%, rgba(255,255,255,0) 100%);
+            backdrop-filter: blur(5px);
+            animation: float 8s ease-in-out infinite;
+        }
+
+        .hero::before {
+            width: 300px;
+            height: 300px;
+            top: -100px;
+            right: -50px;
+            animation-delay: -2s;
+        }
+
+        .hero::after {
+            width: 150px;
+            height: 150px;
+            bottom: -30px;
+            right: 250px;
+            animation-duration: 10s;
+        }
+
+        .hero-title {
+            position: relative;
+            z-index: 2;
+        }
+
+        .hero-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 14px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            backdrop-filter: blur(10px);
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-bottom: 16px;
+            letter-spacing: 0.5px;
+        }
+
+        .hero-title h1 {
+            font-size: clamp(2.2rem, 5vw, 3.2rem);
+            font-weight: 800;
+            line-height: 1.2;
+            margin-bottom: 12px;
+            letter-spacing: -0.5px;
+        }
+
+        .hero-title p {
+            font-size: 1.1rem;
+            color: rgba(255, 255, 255, 0.85);
+            max-width: 600px;
+            line-height: 1.6;
+        }
+
+        .hero-stats {
+            display: flex;
+            gap: 16px;
+            margin-top: 32px;
+            position: relative;
+            z-index: 2;
+            flex-wrap: wrap;
+        }
+
+        .stat-card {
+            background: rgba(0, 0, 0, 0.15);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            padding: 16px 20px;
+            border-radius: var(--radius-lg);
+            backdrop-filter: blur(10px);
+            min-width: 140px;
+        }
+
+        .stat-card .label {
+            font-size: 0.8rem;
+            color: rgba(255, 255, 255, 0.7);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 4px;
+        }
+
+        .stat-card .value {
+            font-size: 1.2rem;
+            font-weight: 700;
+            font-family: monospace;
+        }
+
+        /* --- 主体网格 --- */
+        .main-grid {
+            display: grid;
+            grid-template-columns: 380px 1fr;
+            gap: 24px;
+            align-items: start;
+        }
+
+        .panel {
+            background: var(--panel);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-xl);
+            box-shadow: var(--shadow-lg);
+            padding: 32px;
+        }
+
+        .upload-panel {
+            position: sticky;
+            top: 24px;
+        }
+
+        .panel-title {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 24px;
+        }
+
+        .panel-title h2 {
+            font-size: 1.4rem;
+            font-weight: 700;
+        }
+
+        .panel-title span {
+            font-size: 0.75rem;
+            color: var(--success);
+            background: var(--success-soft);
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-weight: 600;
+        }
+
+        .form-group {
+            margin-bottom: 24px;
+        }
+
+        .form-label {
+            display: block;
+            font-size: 0.95rem;
+            font-weight: 600;
+            margin-bottom: 6px;
+            color: var(--text-1);
+        }
+
+        .form-desc {
+            font-size: 0.85rem;
+            color: var(--text-2);
+            margin-bottom: 12px;
+            line-height: 1.5;
+        }
+
+        /* --- 文件上传框重构 --- */
+        .file-picker {
+            position: relative;
+            border: 2px dashed #cbd5e1;
+            background: rgba(255, 255, 255, 0.5);
+            border-radius: var(--radius-lg);
+            padding: 30px 20px;
+            text-align: center;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+
+        .file-picker:hover {
+            border-color: var(--primary);
+            background: rgba(255, 255, 255, 0.8);
+        }
+
+        .file-picker input[type="file"] {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            cursor: pointer;
+            z-index: 10;
+        }
+
+        .file-icon {
+            font-size: 2rem;
+            margin-bottom: 10px;
+            display: block;
+        }
+
+        .file-name-display {
+            font-weight: 600;
+            color: var(--primary);
+            margin-top: 8px;
+            word-break: break-all;
+            display: none;
+        }
+
+        /* --- 存储类型选择 --- */
+        .storage-type {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        .storage-option input[type="radio"] {
+            display: none;
+        }
+
+        .storage-option label {
+            display: block;
+            border-radius: var(--radius-md);
+            padding: 16px;
+            cursor: pointer;
+            background: rgba(255, 255, 255, 0.6);
+            border: 2px solid transparent;
+            box-shadow: var(--shadow-sm);
+            transition: all 0.2s ease;
+        }
+
+        .storage-option label strong {
+            display: block;
+            font-size: 0.95rem;
+            margin-bottom: 4px;
+            color: var(--text-1);
+        }
+
+        .storage-option label span {
+            display: block;
+            font-size: 0.75rem;
+            color: var(--text-2);
+            line-height: 1.4;
+        }
+
+        .storage-option input:checked + label {
+            background: #fff;
+            border-color: var(--primary);
+            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.15);
+        }
+
+        .storage-option input:checked + label strong {
+            color: var(--primary);
+        }
+
+        /* --- 按钮 --- */
+        .actions {
+            display: flex;
+            gap: 12px;
+            margin-top: 30px;
+        }
+
+        .btn {
+            border: none;
+            border-radius: var(--radius-md);
+            padding: 14px 20px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex: 1;
+        }
+
+        .btn-primary {
+            color: #fff;
+            background: var(--primary-gradient);
+            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(79, 70, 229, 0.4);
+        }
+
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.8);
+            color: var(--text-1);
+            border: 1px solid var(--border-solid);
+            flex: 0 0 auto;
+        }
+
+        .btn-secondary:hover {
+            background: #fff;
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        /* --- 状态与提示 --- */
+        .status {
+            margin-top: 20px;
+            padding: 12px 16px;
+            border-radius: var(--radius-md);
+            font-size: 0.85rem;
+            display: none;
+            animation: slideUpFade 0.3s ease;
+        }
+
+        .status.error { display: block; color: var(--danger); background: var(--danger-soft); }
+        .status.success { display: block; color: var(--success); background: var(--success-soft); }
+        .status.info { display: block; color: var(--info); background: var(--info-soft); }
+
+        .tips-card {
+            margin-top: 24px;
+            padding: 16px;
+            border-radius: var(--radius-md);
+            background: rgba(248, 250, 252, 0.6);
+            border: 1px dashed #cbd5e1;
+        }
+
+        .tips-card h3 {
+            font-size: 0.85rem;
+            color: var(--text-2);
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .tips-card ul {
+            padding-left: 20px;
+            font-size: 0.8rem;
+            color: var(--text-2);
+            line-height: 1.6;
+        }
+
+        /* --- 列表区域 --- */
+        .list-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+            border-bottom: 1px solid var(--border-solid);
+            padding-bottom: 16px;
+        }
+
+        .toolbar-chip {
+            font-size: 0.8rem;
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: #f1f5f9;
+            color: var(--text-2);
+            font-weight: 500;
+        }
+
+        .list-slot {
+            background: rgba(255, 255, 255, 0.4);
+            border-radius: var(--radius-lg);
+            padding: 12px;
+            min-height: 300px;
+        }
+
+        /* 针对后端注入的列表项美化 */
+        .list-slot .file-item {
+            background: #fff;
+            padding: 16px 20px;
+            border-radius: var(--radius-md);
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: var(--shadow-sm);
+            border: 1px solid var(--border-solid);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .list-slot .file-item:hover {
+            transform: scale(1.01);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05);
+        }
+
+        .list-slot button {
+            background: #f8fafc;
+            color: var(--primary);
+            border: 1px solid #e2e8f0;
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .list-slot button:hover {
+            background: var(--info-soft);
+            border-color: var(--info);
+        }
+
+        .footer-note {
+            text-align: center;
+            margin-top: 40px;
+            color: var(--text-2);
+            font-size: 0.85rem;
+            opacity: 0.8;
+        }
+
+        /* --- 响应式 --- */
+        @media (max-width: 900px) {
+            .main-grid { grid-template-columns: 1fr; }
+            .upload-panel { position: static; }
+            .hero { padding: 30px 20px; }
+            .hero-title h1 { font-size: 2rem; }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <section class="hero">
+            <div class="hero-title">
+                <div class="hero-badge">📦 存储管理中心</div>
+                <h1>异步日志存储系统</h1>
+                <p>安全、高效的分布式文件存储。支持大文件异步上传、高速下载与智能存储类型调度。</p>
+            </div>
+            <div class="hero-stats">
+                <div class="stat-card">
+                    <div class="label">API 上传节点</div>
+                    <div class="value">/upload</div>
+                </div>
+                <div class="stat-card">
+                    <div class="label">API 下载节点</div>
+                    <div class="value">/download</div>
+                </div>
+                <div class="stat-card">
+                    <div class="label">当前环境</div>
+                    <div class="value">Local / Ngrok</div>
+                </div>
+            </div>
+        </section>
+
+        <div class="main-grid">
+            <aside class="panel upload-panel">
+                <div class="panel-title">
+                    <h2>新建上传</h2>
+                    <span>Secure</span>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">选择文件</label>
+                    <div class="form-desc">支持任意格式，系统将自动进行 Base64 编码加密传输。</div>
+                    
+                    <div class="file-picker">
+                        <input type="file" id="fileInput" accept="*/*" onchange="updateFileName()">
+                        <span class="file-icon">📁</span>
+                        <div id="file-picker-text">点击或拖拽选择文件</div>
+                        <div id="file-name-display" class="file-name-display"></div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">存储策略</label>
+                    <div class="form-desc">根据文件使用频率选择合适的存储层级。</div>
+
+                    <div class="storage-type">
+                        <div class="storage-option">
+                            <input type="radio" name="storageType" id="lowStorage" value="low" checked>
+                            <label for="lowStorage">
+                                <strong>⚡ 普通存储</strong>
+                                <span>常规读写，适合频繁调用的业务文件。</span>
+                            </label>
+                        </div>
+                        <div class="storage-option">
+                            <input type="radio" name="storageType" id="deepStorage" value="deep">
+                            <label for="deepStorage">
+                                <strong>🧊 深度存储</strong>
+                                <span>冷归档，适合极少访问的日志备份。</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="actions">
+                    <button type="button" class="btn btn-primary" id="uploadBtn" onclick="uploadFile()">
+                        开始上传 🚀
+                    </button>
+                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('fileInput').click()">
+                        重新选择
+                    </button>
+                </div>
+
+                <div id="statusBox" class="status"></div>
+
+                <div class="tips-card">
+                    <h3>💡 运行提示</h3>
+                    <ul>
+                        <li>经由 Ngrok 穿透时，路由将自动桥接当前域名。</li>
+                        <li>包含特殊字符或中文的文件名依赖后端的 <code>FileName</code> 头解码。</li>
+                    </ul>
+                </div>
+            </aside>
+
+            <section class="panel">
+                <div class="list-header">
+                    <h2>远端文件库</h2>
+                    <div class="toolbar-chip">同步状态：已连接 🟢</div>
+                </div>
+                
+                <div class="list-slot">
+                    {{FILE_LIST}}
+                </div>
+            </section>
+        </div>
+
+        <div class="footer-note">
+            Powered by @henrylevarin · Asynchronous Log System
+        </div>
+    </div>
+
+    <script>
+        // 更新选择框中显示的文件名
+        function updateFileName() {
+            const input = document.getElementById('fileInput');
+            const displayText = document.getElementById('file-picker-text');
+            const nameDisplay = document.getElementById('file-name-display');
+            
+            if (input.files && input.files.length > 0) {
+                displayText.style.display = 'none';
+                nameDisplay.style.display = 'block';
+                nameDisplay.textContent = '已选择：' + input.files[0].name;
+            } else {
+                displayText.style.display = 'block';
+                nameDisplay.style.display = 'none';
+            }
+            clearStatus();
+        }
+
+        function setStatus(message, type = 'info') {
+            const statusBox = document.getElementById('statusBox');
+            statusBox.className = `status ${type}`;
+            statusBox.textContent = message;
+        }
+
+        function clearStatus() {
+            const statusBox = document.getElementById('statusBox');
+            statusBox.className = 'status';
+            statusBox.textContent = '';
+        }
+
+        function base64EncodeUtf8(str) {
+            return btoa(unescape(encodeURIComponent(str)));
+        }
+
+        async function uploadFile() {
+            const fileInput = document.getElementById('fileInput');
+            const uploadBtn = document.getElementById('uploadBtn');
+            const storageType = document.querySelector('input[name="storageType"]:checked').value;
+            const file = fileInput.files[0];
+
+            if (!file) {
+                setStatus('请先选择需要上传的文件', 'error');
+                return;
+            }
+
+            const encodedFilename = base64EncodeUtf8(file.name);
+            console.log('Base64 编码结果:', encodedFilename);
+
+            uploadBtn.disabled = true;
+            uploadBtn.innerHTML = '上传中... ⏳';
+            setStatus('正在安全传输，请稍候...', 'info');
+
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    headers: {
+                        'StorageType': storageType,
+                        'FileName': encodedFilename
+                    },
+                    body: file
+                });
+
+                if (response.ok) {
+                    setStatus('🎉 上传成功，即将刷新视图...', 'success');
+                    setTimeout(() => {
+                        location.reload();
+                    }, 800);
+                } else {
+                    let errorText = '';
+                    try {
+                        errorText = await response.text();
+                    } catch (e) {
+                        errorText = '';
+                    }
+                    setStatus(
+                        `上传异常 (HTTP ${response.status})${errorText ? '：' + errorText : ''}`,
+                        'error'
+                    );
+                }
+            } catch (error) {
+                console.error('上传错误:', error);
+                setStatus('网络通讯中断。请检查跨域策略或接口存活性。', 'error');
+            } finally {
+                uploadBtn.disabled = false;
+                uploadBtn.innerHTML = '开始上传 🚀';
+            }
+        }
+
+        function downloadFile(fileId) {
+            window.location.href = `/download?id=${encodeURIComponent(fileId)}`;
+        }
+    </script>
+</body>
+
+</html>
